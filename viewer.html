@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11151d">
+  <title>Goblin · 3D-просмотр</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #11151d;
+      color: #f3f5f8;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: radial-gradient(ellipse at 50% 42%, #26303c 0%, #171d27 48%, #10141b 100%); }
+    #viewer { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .topbar {
+      position: fixed; z-index: 2; top: 22px; left: 24px; right: 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      pointer-events: none;
+    }
+    .brand, .hint, .controls, .status { pointer-events: auto; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px;
+      background: #d9ed83; color: #202718; font-size: 21px; font-weight: 800;
+      box-shadow: 0 5px 24px #d9ed8330;
+    }
+    h1 { margin: 0; font-size: 16px; font-weight: 680; letter-spacing: .01em; }
+    .subtitle { margin-top: 3px; color: #a9b1bd; font-size: 12px; }
+    .controls {
+      display: flex; align-items: center; gap: 7px; padding: 7px;
+      border: 1px solid #ffffff16; border-radius: 15px;
+      background: #171d27c9; box-shadow: 0 10px 40px #0003; backdrop-filter: blur(16px);
+    }
+    button {
+      min-height: 37px; padding: 0 12px; border: 0; border-radius: 10px;
+      background: transparent; color: #d8dde5; font: inherit; font-size: 12px;
+      cursor: pointer; transition: background .16s, color .16s, transform .16s;
+    }
+    button:hover { background: #ffffff12; color: white; }
+    button:active { transform: scale(.97); }
+    button.active { background: #d9ed83; color: #202718; font-weight: 650; }
+    button.icon { width: 38px; padding: 0; font-size: 18px; }
+    .hint {
+      position: fixed; z-index: 2; left: 24px; bottom: 22px; display: flex; gap: 16px;
+      padding: 11px 14px; border: 1px solid #ffffff13; border-radius: 12px;
+      color: #aeb7c3; background: #171d27bd; font-size: 11px; backdrop-filter: blur(14px);
+    }
+    .hint span { white-space: nowrap; }
+    .hint b { color: #eef1f5; font-weight: 550; }
+    .status {
+      position: fixed; z-index: 2; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      display: grid; justify-items: center; gap: 12px; color: #c6ced8; font-size: 13px;
+      text-align: center; pointer-events: none;
+    }
+    .status.hidden { display: none; }
+    .spinner { width: 28px; height: 28px; border: 2px solid #ffffff26; border-top-color: #d9ed83; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error { max-width: 360px; padding: 14px 17px; border: 1px solid #ff8b8b44; border-radius: 12px; background: #321f25; color: #ffd4d4; line-height: 1.5; }
+    @media (max-width: 650px) {
+      .topbar { top: 14px; left: 14px; right: 14px; align-items: flex-start; }
+      .brand { gap: 9px; }
+      .mark { width: 36px; height: 36px; }
+      .controls { gap: 3px; padding: 5px; }
+      button { min-height: 34px; padding: 0 9px; font-size: 11px; }
+      button.icon { width: 33px; }
+      .hint { left: 14px; bottom: 14px; gap: 11px; padding: 9px 11px; font-size: 10px; }
+      .hint span:last-child { display: none; }
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <main id="viewer" aria-label="Интерактивная 3D-модель гоблина"></main>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">G</div>
+      <div><h1>Goblin</h1><div class="subtitle">3D-просмотрщик</div></div>
+    </div>
+    <nav class="controls" aria-label="Управление моделью">
+      <button type="button" class="view-button active" data-view="3/2/3">Перспектива</button>
+      <button type="button" class="view-button" data-view="0/0/4">Спереди</button>
+      <button type="button" class="view-button" data-view="4/0/0">Сбоку</button>
+      <button type="button" class="view-button" data-view="0/4/0">Сверху</button>
+      <button type="button" class="icon" id="reset" title="Сбросить вид" aria-label="Сбросить вид">↺</button>
+    </nav>
+  </header>
+  <div class="hint" aria-hidden="true">
+    <span><b>Перетащить</b> вращать</span>
+    <span><b>Колесо</b> приблизить</span>
+    <span><b>Shift + перетащить</b> сдвинуть</span>
+  </div>
+  <div class="status" id="status"><div class="spinner"></div><div>Загружаю модель…</div></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const host = document.querySelector('#viewer');
+    const status = document.querySelector('#status');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.01, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    host.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xdde8ff, 0x383044, 2.0));
+    const key = new THREE.DirectionalLight(0xfff2d8, 3.2);
+    key.position.set(4, 7, 5); scene.add(key);
+    const fill = new THREE.DirectionalLight(0x91b6ff, 1.5);
+    fill.position.set(-5, 3, -4); scene.add(fill);
+    const rim = new THREE.DirectionalLight(0xd8ed83, 1.8);
+    rim.position.set(2, 1, -5); scene.add(rim);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 0.15;
+    controls.maxDistance = 100;
+    controls.target.set(0, 0, 0);
+
+    let initialPosition = new THREE.Vector3(3, 2, 3);
+    let initialTarget = new THREE.Vector3();
+    new GLTFLoader().load('./goblin.glb', (gltf) => {
+      const model = gltf.scene;
+      scene.add(model);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const maxDimension = Math.max(size.x, size.y, size.z) || 1;
+      model.position.sub(center);
+      controls.target.set(0, 0, 0);
+      const distance = maxDimension * 2.5;
+      initialTarget = new THREE.Vector3(0, 0, 0);
+      initialPosition = new THREE.Vector3(distance * 0.72, distance * 0.5, distance * 0.9);
+      camera.position.copy(initialPosition);
+      camera.near = Math.max(maxDimension / 1000, 0.001);
+      camera.far = maxDimension * 100;
+      camera.updateProjectionMatrix();
+      controls.minDistance = maxDimension * 0.35;
+      controls.maxDistance = maxDimension * 12;
+      controls.update();
+      status.classList.add('hidden');
+    }, undefined, (error) => {
+      console.error('Не удалось загрузить goblin.glb', error);
+      status.innerHTML = '<div class="error">Не удалось загрузить <b>goblin.glb</b>.<br>Откройте страницу через локальный веб-сервер, чтобы браузер разрешил загрузку модели.</div>';
+    });
+
+    document.querySelectorAll('.view-button').forEach((button) => {
+      button.addEventListener('click', () => {
+        const direction = button.dataset.view.split('/').map(Number);
+        const distance = camera.position.distanceTo(controls.target);
+        const vector = new THREE.Vector3(...direction).normalize().multiplyScalar(distance);
+        camera.position.copy(controls.target).add(vector);
+        controls.update();
+        document.querySelectorAll('.view-button').forEach((item) => item.classList.toggle('active', item === button));
+      });
+    });
+    document.querySelector('#reset').addEventListener('click', () => {
+      controls.target.copy(initialTarget);
+      camera.position.copy(initialPosition);
+      controls.update();
+      document.querySelectorAll('.view-button').forEach((item) => item.classList.toggle('active', item.dataset.view === '3/2/3'));
+    });
+
+    function resize() {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    }
+    addEventListener('resize', resize);
+    resize();
+    renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  </script>
+</body>
+</html>
